@@ -38,6 +38,11 @@ const PAGE = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 button{width:100%;padding:16px;margin:8px 0;font-size:18px;border:0;border-radius:12px;background:#333;color:#fff;cursor:pointer}
 #st{font-size:26px;margin:20px 0}.on{color:#4ade80}.off{color:#f87171}
 #msg{color:#ddd;word-break:break-word;white-space:pre-wrap;background:#1c1c1c;padding:14px;border-radius:10px;margin-top:12px;font-size:14px;line-height:1.5}
+#progressWrap{display:none;margin:14px 0;padding:14px;background:#1c1c1c;border-radius:10px}
+#progressLabel{font-size:14px;margin-bottom:9px;color:#ddd}
+#progressTrack{height:10px;background:#383838;border-radius:20px;overflow:hidden}
+#progressBar{height:100%;width:35%;background:#60a5fa;border-radius:20px;animation:loading 1.4s ease-in-out infinite}
+@keyframes loading{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
 .error{color:#fca5a5!important}</style></head><body>
 <h2>핀 스케줄러</h2>
 <div id="st">상태 확인 중...</div>
@@ -45,6 +50,10 @@ button{width:100%;padding:16px;margin:8px 0;font-size:18px;border:0;border-radiu
 <button onclick="call('on')">자동 예약 켜기</button>
 <button onclick="call('off')">자동 예약 끄기</button>
 <button onclick="if(confirm('지금 1회 실행하면 이미지 생성 및 Pinterest 게시가 진행됩니다. 실행할까요?'))call('run')">지금 1회 실행</button>
+<div id="progressWrap" role="status" aria-live="polite">
+<div id="progressLabel">준비 중...</div>
+<div id="progressTrack"><div id="progressBar"></div></div>
+</div>
 <div id="msg">실행 결과와 오류 상세 내용이 여기에 표시됩니다.</div>
 <button id="copyBtn" onclick="copyError()">오류 복사하기</button>
 <div id="copyStatus" aria-live="polite"></div>
@@ -70,6 +79,10 @@ async function copyError(){
 async function call(action){
   $('msg').className='';
   $('msg').textContent='처리 중...';
+  if(action==='run'){
+    $('progressWrap').style.display='block';
+    $('progressLabel').textContent='글감 준비 → 이미지 생성 중 → 이미지 완성 후 Pinterest 게시';
+  }
   try{
     const r=await fetch('/api/admin',{method:'POST',
       headers:{'content-type':'application/json'},
@@ -82,6 +95,7 @@ async function call(action){
       $('st').className=d.enabled?'on':'off';
     }
     if(action==='run'){
+      $('progressWrap').style.display='none';
       if(!r.ok || d.ran===false){
         $('msg').className='error';
         $('msg').textContent='실행 실패 (HTTP '+r.status+')\\n'+JSON.stringify(d.result??d.error??d,null,2);
@@ -97,6 +111,7 @@ async function call(action){
     }
     $('msg').textContent=action==='status'?'상태 확인 완료':'설정 변경 완료';
   }catch(e){
+    $('progressWrap').style.display='none';
     $('msg').className='error';
     $('msg').textContent='통신 오류: '+String(e);
   }
