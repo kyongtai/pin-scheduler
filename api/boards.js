@@ -1,3 +1,5 @@
+import { getPinterestAccessToken } from "./_lib/pinterest-token.js";
+
 export default async function handler(req, res) {
   if (req.query.key !== process.env.CRON_SECRET) return res.status(401).end();
 
@@ -10,7 +12,10 @@ export default async function handler(req, res) {
   try {
     // ?create=보드이름 이면 보드를 새로 만들어요
     if (req.query.create) {
-      const r = await fetch(`${base}/v5/boards`, {
+      const accessToken = await getPinterestAccessToken();
+    headers.authorization = `Bearer ${accessToken}`;
+
+    const r = await fetch(`${base}/v5/boards`, {
         method: "POST",
         headers,
         body: JSON.stringify({ name: req.query.create }),
