@@ -3,17 +3,47 @@ export const config = { maxDuration: 60 };
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 
 async function gemini(model, body) {
-  const r = await fetch(`${GEMINI}/${model}:generateContent`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-goog-api-key": process.env.GEMINI_API_KEY,
-    },
-    body: JSON.stringify(body),
-  });
-  const data = await r.json();
-  if (!r.ok) throw new Error(JSON.stringify(data));
-  return data;
+  const maxRetries = 3;
+  const retryDelayMs = 5000;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    let r;
+    let data;
+
+    try {
+      r = await fetch(`${GEMINI}/${model}:generateContent`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": process.env.GEMINI_API_KEY,
+        },
+        body: JSON.stringify(body),
+      });
+      const responseText = await r.text();
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        data = { raw: responseText };
+      }
+    } catch (error) {
+      if (attempt >= maxRetries) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      continue;
+    }
+
+    if (r.ok) return data;
+
+    // Gemini 503은 일시적인 서버 혼잡일 수 있어 최대 3회 재시도
+    if (r.status === 503 && attempt < maxRetries) {
+      console.warn(`Gemini 503 응답: ${attempt + 1}/${maxRetries}회 재시도 대기`);
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      continue;
+    }
+
+    throw new Error(JSON.stringify(data));
+  }
+
+  throw new Error("Gemini 요청 재시도 횟수를 초과했습니다.");
 }
 
 async function isEnabled() {
