@@ -46,8 +46,27 @@ button{width:100%;padding:16px;margin:8px 0;font-size:18px;border:0;border-radiu
 <button onclick="call('off')">자동 예약 끄기</button>
 <button onclick="if(confirm('지금 1회 실행하면 이미지 생성 및 Pinterest 게시가 진행됩니다. 실행할까요?'))call('run')">지금 1회 실행</button>
 <div id="msg">실행 결과와 오류 상세 내용이 여기에 표시됩니다.</div>
+<button id="copyBtn" onclick="copyError()">오류 복사하기</button>
+<div id="copyStatus" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id);
+async function copyError(){
+  const text=$('msg').innerText || '';
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(text);
+    }else{
+      const area=document.createElement('textarea');
+      area.value=text;area.style.position='fixed';area.style.opacity='0';
+      document.body.appendChild(area);area.select();
+      const ok=document.execCommand('copy');area.remove();
+      if(!ok)throw new Error('복사 권한이 없습니다.');
+    }
+    $('copyStatus').textContent='오류 내용이 복사되었습니다.';
+  }catch(e){
+    $('copyStatus').textContent='복사 실패: '+String(e);
+  }
+}
 async function call(action){
   $('msg').className='';
   $('msg').textContent='처리 중...';
