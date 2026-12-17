@@ -5,7 +5,7 @@ async function vercelEnv() {
     `https://api.vercel.com/v10/projects/${process.env.VERCEL_PROJECT_ID}/env?decrypt=true`,
     { headers: { authorization: `Bearer ${process.env.VERCEL_API_TOKEN}` } }
   );
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new Error(`Vercel 환경변수 조회 실패 (${r.status}): ${await r.text()}`);
   const d = await r.json();
   return (d.envs || []).find((e) => e.key === "SCHEDULE_ENABLED");
 }
@@ -29,37 +29,58 @@ async function setEnabled(v) {
       body: JSON.stringify({ value: String(v) }),
     }
   );
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new Error(`예약 설정 변경 실패 (${r.status}): ${await r.text()}`);
 }
 
 const PAGE = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>핀 스케줄러</title>
-<style>body{font-family:system-ui;background:#111;color:#eee;max-width:420px;margin:40px auto;padding:0 16px}
+<style>body{font-family:system-ui;background:#111;color:#eee;max-width:520px;margin:40px auto;padding:0 16px}
 button{width:100%;padding:16px;margin:8px 0;font-size:18px;border:0;border-radius:12px;background:#333;color:#fff;cursor:pointer}
-#st{font-size:28px;margin:20px 0}.on{color:#4ade80}.off{color:#f87171}#msg{color:#aaa;word-break:break-all}</style></head><body>
+#st{font-size:26px;margin:20px 0}.on{color:#4ade80}.off{color:#f87171}
+#msg{color:#ddd;word-break:break-word;white-space:pre-wrap;background:#1c1c1c;padding:14px;border-radius:10px;margin-top:12px;font-size:14px;line-height:1.5}
+.error{color:#fca5a5!important}</style></head><body>
 <h2>핀 스케줄러</h2>
 <div id="st">상태 확인 중...</div>
 <button onclick="call('status')">상태 확인</button>
 <button onclick="call('on')">자동 예약 켜기</button>
 <button onclick="call('off')">자동 예약 끄기</button>
-<button onclick="if(confirm('지금 1회 실행하면 이미지 생성 및 게시가 진행됩니다. 실행할까요?'))call('run')">지금 1회 실행</button>
-<div id="msg"></div>
+<button onclick="if(confirm('지금 1회 실행하면 이미지 생성 및 Pinterest 게시가 진행됩니다. 실행할까요?'))call('run')">지금 1회 실행</button>
+<div id="msg">실행 결과와 오류 상세 내용이 여기에 표시됩니다.</div>
 <script>
 const $=id=>document.getElementById(id);
 async function call(action){
+  $('msg').className='';
   $('msg').textContent='처리 중...';
   try{
     const r=await fetch('/api/admin',{method:'POST',
       headers:{'content-type':'application/json'},
       body:JSON.stringify({action})});
-    const d=await r.json();
-    if(!r.ok){$('msg').textContent=d.error||'오류';return;}
+    const raw=await r.text();
+    let d;
+    try{d=JSON.parse(raw)}catch{d={error:raw||'서버가 빈 응답을 반환했습니다.'}}
     if(typeof d.enabled==='boolean'){
       $('st').textContent=d.enabled?'● 자동 예약 켜짐':'● 자동 예약 꺼짐';
       $('st').className=d.enabled?'on':'off';
     }
-    $('msg').textContent=d.ran?('실행 결과: '+JSON.stringify(d.result)):'완료';
-  }catch(e){$('msg').textContent=String(e);}
+    if(action==='run'){
+      if(!r.ok || d.ran===false){
+        $('msg').className='error';
+        $('msg').textContent='실행 실패 (HTTP '+r.status+')\\n'+JSON.stringify(d.result??d.error??d,null,2);
+      }else{
+        $('msg').textContent='실행 응답 (HTTP '+r.status+')\\n'+JSON.stringify(d.result??d,null,2);
+      }
+      return;
+    }
+    if(!r.ok){
+      $('msg').className='error';
+      $('msg').textContent='요청 실패 (HTTP '+r.status+')\\n'+JSON.stringify(d,null,2);
+      return;
+    }
+    $('msg').textContent=action==='status'?'상태 확인 완료':'설정 변경 완료';
+  }catch(e){
+    $('msg').className='error';
+    $('msg').textContent='통신 오류: '+String(e);
+  }
 }
 call('status');
 </script></body></html>`;
@@ -80,14 +101,27 @@ export default async function handler(req, res) {
       const r = await fetch(`https://${req.headers.host}/api/daily`, {
         headers: { authorization: `Bearer ${process.env.CRON_SECRET}`, "x-force": "1" },
       });
-      const result = await r.json().catch(() => null);
-      return res.status(r.ok ? 200 : r.status).json({ ran: r.ok, result });
+      const raw = await r.text();
+      let result;
+      try { result = JSON.parse(raw); } catch { result = raw || "응답 내용이 없습니다."; }
+      if (!r.ok) {
+        return res.status(200).json({
+          ran: false,
+          upstreamStatus: r.status,
+          error: result?.error || result?.message || String(result),
+          result,
+        });
+      }
+      if (result?.error) {
+        return res.status(200).json({ ran: false, upstreamStatus: r.status, error: result.error, result });
+      }
+      return res.status(200).json({ ran: true, upstreamStatus: r.status, result });
     }
     if (action === "status" || !action) {
       return res.status(200).json({ enabled: await getEnabled() });
     }
     return res.status(400).json({ error: "알 수 없는 action" });
   } catch (e) {
-    return res.status(500).json({ error: String(e) });
+    return res.status(500).json({ error: String(e?.stack || e) });
   }
 }
