@@ -1,1 +1,1 @@
-# pin-skeduler
+# pin-scheduler
