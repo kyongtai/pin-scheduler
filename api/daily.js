@@ -16,9 +16,28 @@ async function gemini(model, body) {
   return data;
 }
 
+async function isEnabled() {
+  try {
+    const r = await fetch(
+      `https://api.vercel.com/v10/projects/${process.env.VERCEL_PROJECT_ID}/env?decrypt=true`,
+      { headers: { authorization: `Bearer ${process.env.VERCEL_API_TOKEN}` } }
+    );
+    if (!r.ok) return false;
+    const d = await r.json();
+    const e = (d.envs || []).find((x) => x.key === "SCHEDULE_ENABLED");
+    return e?.value === "true";
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).end();
+  }
+
+  if (req.headers["x-force"] !== "1" && !(await isEnabled())) {
+    return res.status(200).json({ skipped: "schedule is off" });
   }
 
   try {
@@ -52,7 +71,8 @@ export default async function handler(req, res) {
     if (!imagePart) throw new Error("이미지가 생성되지 않았어요");
 
     // 3. Pinterest: 핀 게시
-    const pinRes = await fetch("https://api.pinterest.com/v5/pins", {
+    const base = process.env.PINTEREST_API_BASE || "https://api.pinterest.com";
+    const pinRes = await fetch(`${base}/v5/pins`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
