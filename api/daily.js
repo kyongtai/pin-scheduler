@@ -105,8 +105,6 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           prompt: imagePrompt,
-          width: 768,
-          height: 1152,
           steps: 4,
         }),
       }
