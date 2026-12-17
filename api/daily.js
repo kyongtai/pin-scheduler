@@ -116,7 +116,7 @@ export default async function handler(req, res) {
     const history = await readTopicHistory();
     const recentSummary = history.map((item) =>
       `- 제목: ${item.title}; 핀 제목: ${item.pin_title}; 문구: ${item.body}`
-    ).join("\\n") || "(최근 게시 기록 없음)";
+    ).join("\n") || "(최근 게시 기록 없음)";
     const generationSeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const prompt = `너는 Pinterest 검색 유입과 Redbubble 상품 관심을 고려하는 전문 포스터 기획자이자 카피라이터야.
 이번 실행의 고유 시드: ${generationSeed}
