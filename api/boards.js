@@ -4,18 +4,15 @@ export default async function handler(req, res) {
   if (req.query.key !== process.env.CRON_SECRET) return res.status(401).end();
 
   const base = process.env.PINTEREST_API_BASE || "https://api.pinterest.com";
-  const headers = {
-    authorization: `Bearer ${process.env.PINTEREST_ACCESS_TOKEN}`,
-    "content-type": "application/json",
-  };
+  const headers = { "content-type": "application/json" };
 
   try {
-    // ?create=보드이름 이면 보드를 새로 만들어요
-    if (req.query.create) {
-      const accessToken = await getPinterestAccessToken();
+    const accessToken = await getPinterestAccessToken();
     headers.authorization = `Bearer ${accessToken}`;
 
-    const r = await fetch(`${base}/v5/boards`, {
+    // ?create=보드이름 이면 보드를 새로 만들어요
+    if (req.query.create) {
+      const r = await fetch(`${base}/v5/boards`, {
         method: "POST",
         headers,
         body: JSON.stringify({ name: req.query.create }),
