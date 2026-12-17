@@ -59,16 +59,61 @@ export default async function handler(req, res) {
     const raw = textData.candidates[0].content.parts[0].text;
     const topic = JSON.parse(raw.replace(/```json|```/g, "").trim());
 
-    // 2. Gemini 이미지: 그림 생성
-    const imgData = await gemini(process.env.GEMINI_IMAGE_MODEL, {
-      contents: [{
-        parts: [{
-          text: `${topic.image_prompt}\n\n제목: "${topic.title}"\n본문: "${topic.body}"`,
-        }],
-      }],
-    });
-    const imagePart = imgData.candidates[0].content.parts.find((p) => p.inlineData);
-    if (!imagePart) throw new Error("이미지가 생성되지 않았어요");
+    // 2. Cloudflare Workers AI: 무료 FLUX 이미지 생성
+    if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) {
+      throw new Error("Cloudflare 환경변수 누락: CLOUDFLARE_ACCOUNT_ID와 CLOUDFLARE_API_TOKEN을 설정하세요.");
+    }
+
+    const imagePrompt = `${topic.image_prompt}\n\n제목: "${topic.title}"\n본문: "${topic.body}"\n\n세로형 2:3 구도, 포스터 디자인, 글자는 제목과 본문만 정확하게 표시.`;
+    const imageRes = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`,
+        },
+        body: JSON.stringify({
+          prompt: imagePrompt,
+          width: 768,
+          height: 1152,
+          steps: 4,
+        }),
+      }
+    );
+
+    if (!imageRes.ok) {
+      const errorText = await imageRes.text();
+      throw new Error(`Cloudflare 이미지 생성 실패 (${imageRes.status}): ${errorText}`);
+    }
+
+    let imageBase64;
+    let imageMime = "image/jpeg";
+    const responseType = imageRes.headers.get("content-type") || "";
+
+    if (responseType.includes("application/json")) {
+      const imageData = await imageRes.json();
+      imageBase64 =
+        imageData?.result?.image ||
+        imageData?.result?.data ||
+        imageData?.image;
+      if (!imageBase64) {
+        throw new Error(`Cloudflare 응답에 이미지 데이터가 없습니다: ${JSON.stringify(imageData).slice(0, 1200)}`);
+      }
+      imageMime = imageData?.result?.mime_type || "image/jpeg";
+    } else {
+      const imageBuffer = Buffer.from(await imageRes.arrayBuffer());
+      imageBase64 = imageBuffer.toString("base64");
+      if (responseType.startsWith("image/")) imageMime = responseType.split(";")[0];
+    }
+
+    if (!imageBase64) throw new Error("이미지가 생성되지 않았어요");
+    const imagePart = {
+      inlineData: {
+        mimeType: imageMime,
+        data: imageBase64,
+      },
+    };
 
     // 3. Pinterest: 핀 게시
     const base = process.env.PINTEREST_API_BASE || "https://api.pinterest.com";
