@@ -1,5 +1,7 @@
 export const config = { maxDuration: 60 };
 
+import { getPinterestAccessToken } from "./_lib/pinterest-token.js";
+
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 
 async function gemini(model, body) {
@@ -145,11 +147,12 @@ export default async function handler(req, res) {
 
     // 3. Pinterest: 핀 게시
     const base = process.env.PINTEREST_API_BASE || "https://api.pinterest.com";
+    const pinterestAccessToken = await getPinterestAccessToken();
     const pinRes = await fetch(`${base}/v5/pins`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${process.env.PINTEREST_ACCESS_TOKEN}`,
+        authorization: `Bearer ${pinterestAccessToken}`,
       },
       body: JSON.stringify({
         board_id: process.env.PINTEREST_BOARD_ID,
