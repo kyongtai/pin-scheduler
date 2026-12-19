@@ -224,7 +224,8 @@ ${recentSummary}
     const pinData = await pinRes.json();
     if (!pinRes.ok) throw new Error(JSON.stringify(pinData));
 
-    await saveTopicHistory(history, topic);\n    return res.status(200).json({ ok: true, title: topic.title, pin_title: topic.pin_title, pin: pinData.id });
+    await saveTopicHistory(history, topic);
+    return res.status(200).json({ ok: true, title: topic.title, pin_title: topic.pin_title, pin: pinData.id });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: String(e) });
