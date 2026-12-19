@@ -10,7 +10,7 @@ async function readTopicHistory() {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) return [];
-  const response = await fetch(`${url.replace(/\\/$/, "")}/get/${encodeURIComponent(HISTORY_KEY)}`, {
+  const response = await fetch(`${url.replace(/\/$/, "")}/get/${encodeURIComponent(HISTORY_KEY)}`, {
     headers: { authorization: `Bearer ${token}` },
   });
   if (!response.ok) throw new Error(`Upstash 주제 기록 조회 실패: ${response.status}`);
@@ -34,7 +34,7 @@ async function saveTopicHistory(history, topic) {
     body: topic.body,
     saved_at: new Date().toISOString(),
   }, ...history].slice(0, HISTORY_LIMIT);
-  const response = await fetch(`${url.replace(/\\/$/, "")}/set/${encodeURIComponent(HISTORY_KEY)}`, {
+  const response = await fetch(`${url.replace(/\/$/, "")}/set/${encodeURIComponent(HISTORY_KEY)}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(JSON.stringify(next)),
